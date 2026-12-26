@@ -1,0 +1,112 @@
+<UserControl x:Class="DouIM.App.Views.AiView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="20,16,20,28" MaxWidth="920" HorizontalAlignment="Left">
+            <TextBlock Text="AI 代聊" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/>
+            <TextBlock Foreground="{StaticResource SubBrush}" TextWrapping="Wrap" Margin="0,6,0,0" LineHeight="19"
+                       Text="轮询与发消息共用主循环：开启后 busy 700ms / idle 2500ms 自适应，安静 60 秒回慢档。支持 抖音 AI 反代（免登录）/ 任意 OpenAI 兼容 API / 本机 DSH 三种后端；触发规则、分段、蓝字、黑白名单与原版一致。"/>
+
+            <Border Background="White" CornerRadius="10" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Padding="16" Margin="0,14,0,0">
+                <StackPanel>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="刷新状态" Click="OnRefreshStatus" Style="{StaticResource GhostButton}"/>
+                        <CheckBox x:Name="ChkEnable" Content="启用 AI 代聊" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <TextBlock x:Name="TxtStatus" Foreground="{StaticResource SubBrush}" TextWrapping="Wrap" Margin="0,8,0,0" FontSize="12"/>
+
+                    <TextBlock Text="后端" FontWeight="SemiBold" Margin="0,14,0,4"/>
+                    <ComboBox x:Name="CmbBackend" Height="32" SelectionChanged="OnBackendChanged">
+                        <ComboBoxItem Content="抖音 AI 反代（so.douyin.com SSE，免登录，开箱即用）"/>
+                        <ComboBoxItem Content="外部 API（OpenAI 兼容 / Anthropic Messages / Responses）"/>
+                        <ComboBoxItem Content="本机 DSH（消息进 LocalApi 收件箱，由 DSH 插件经 /send 回复）"/>
+                    </ComboBox>
+
+                    <StackPanel x:Name="PnlDouyin" Margin="0,10,0,0">
+                        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource SubBrush}" FontSize="12" LineHeight="18"
+                                   Text="抖音 AI 反代：GET so.douyin.com/aweme/v2/search/ai/stream/，免登录、免签名、免 Cookie。引擎会把聊天记录先压成 50 字摘要，再带人设与对方这句去要一条回复（两阶段）。只填下面的人设即可。"/>
+                    </StackPanel>
+
+                    <StackPanel x:Name="PnlOpenAi" Margin="0,10,0,0" Visibility="Collapsed">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="190"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                <TextBlock Text="Wire 协议" FontSize="12" Foreground="{StaticResource SubBrush}"/>
+                                <ComboBox x:Name="CmbWire" Height="30" Margin="0,4,0,0">
+                                    <ComboBoxItem Content="openai-chat"/>
+                                    <ComboBoxItem Content="anthropic-messages"/>
+                                    <ComboBoxItem Content="openai-responses"/>
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="接口地址 Base URL（如 https://api.openai.com/v1）" FontSize="12" Foreground="{StaticResource SubBrush}"/>
+                                <TextBox x:Name="TxtBase" Style="{StaticResource InputBox}" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </Grid>
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                <TextBlock Text="API Key" FontSize="12" Foreground="{StaticResource SubBrush}"/>
+                                <TextBox x:Name="TxtKey" Style="{StaticResource InputBox}" Margin="0,4,0,0"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="模型名 Model" FontSize="12" Foreground="{StaticResource SubBrush}"/>
+                                <TextBox x:Name="TxtModel" Style="{StaticResource InputBox}" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <Button Content="测试连接" Click="OnTestApi" Style="{StaticResource GhostButton}"/>
+                            <TextBlock x:Name="TxtApiTest" VerticalAlignment="Center" Margin="10,0,0,0" Foreground="{StaticResource SubBrush}" TextWrapping="Wrap" MaxWidth="600"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel x:Name="PnlDsh" Margin="0,10,0,0" Visibility="Collapsed">
+                        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource SubBrush}" FontSize="12" LineHeight="18"
+                                   Text="本机 DSH 模式：App 不自己调模型。AutoReply 仍负责触发判定与指令（/id /发包 /blackadd /rmblack /取信息），把别人发来的有效消息推进收件箱；外部 DSH 插件先 GET /handshake 拿 key，再带着 X-DouIM-Key 轮询 /inbox（支持 wait=1 长轮询）、用 /send 回复。说明：此模式需要自行部署 douyinIM_for_dsh 插件，未随本软件分发。"/>
+                        <Button Content="复制握手地址" Click="OnCopyHandshake" Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                    </StackPanel>
+
+                    <TextBlock Text="人设提示词（protocol 段由引擎自动拼接，不用手写卡片语法说明）" FontWeight="SemiBold" Margin="0,16,0,4"/>
+                    <TextBox x:Name="TxtPersona" Style="{StaticResource InputBox}" AcceptsReturn="True" TextWrapping="Wrap" Height="86"
+                             VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"/>
+                    <Button Content="恢复默认人设" Click="OnResetPersona" Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Margin="0,6,0,0" Padding="8,3"/>
+
+                    <WrapPanel Margin="0,12,0,0">
+                        <CheckBox x:Name="ChkFd" Content="[fd] 分段回复（模型写 [fd] 就拆成多条发）" Margin="0,0,18,6"/>
+                        <CheckBox x:Name="ChkBlue" Content="蓝字回复（AI 文本回复套 richTextInfos 跳转段）" Margin="0,0,18,6"/>
+                        <CheckBox x:Name="ChkQuote" Content="AI 回复自动引用触发消息（带 hint）" Margin="0,0,18,6"/>
+                        <CheckBox x:Name="ChkGroupAt" Content="群聊仅 @ 我 时回复" Margin="0,0,18,6"/>
+                    </WrapPanel>
+
+                    <TextBlock Text="上下文条数（取最近 N 条聊天记录喂给模型）" FontSize="12" Foreground="{StaticResource SubBrush}" Margin="0,6,0,4"/>
+                    <TextBox x:Name="TxtContext" Style="{StaticResource InputBox}" Width="110" HorizontalAlignment="Left"/>
+
+                    <TextBlock Text="白名单（留空 = 所有会话；填会话 id 或对方 uid，逗号/换行分隔）" FontSize="12" Foreground="{StaticResource SubBrush}" Margin="0,12,0,4"/>
+                    <TextBox x:Name="TxtWhitelist" Style="{StaticResource InputBox}" AcceptsReturn="True" TextWrapping="Wrap" Height="52" VerticalScrollBarVisibility="Auto"/>
+                    <TextBlock Text="黑名单（整会话不显示 + 不代聊；可在会话里发 /blackadd 添加）" FontSize="12" Foreground="{StaticResource SubBrush}" Margin="0,10,0,4"/>
+                    <TextBox x:Name="TxtBlacklist" Style="{StaticResource InputBox}" AcceptsReturn="True" TextWrapping="Wrap" Height="52" VerticalScrollBarVisibility="Auto"/>
+                    <TextBlock Text="管理员 uid（可用 /id /发包 /blackadd /rmblack /取信息 指令）" FontSize="12" Foreground="{StaticResource SubBrush}" Margin="0,10,0,4"/>
+                    <TextBox x:Name="TxtAdmins" Style="{StaticResource InputBox}" AcceptsReturn="True" TextWrapping="Wrap" Height="40" VerticalScrollBarVisibility="Auto"/>
+                    <TextBlock Text="隐藏会话（只在本地列表隐藏，不拉黑、服务端无感知）" FontSize="12" Foreground="{StaticResource SubBrush}" Margin="0,10,0,4"/>
+                    <TextBox x:Name="TxtHidden" Style="{StaticResource InputBox}" AcceptsReturn="True" TextWrapping="Wrap" Height="40" VerticalScrollBarVisibility="Auto"/>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                        <Button Content="保存并应用" Click="OnSave" Style="{StaticResource PrimaryButton}"/>
+                        <TextBlock x:Name="TxtSaved" VerticalAlignment="Center" Margin="10,0,0,0" Foreground="{StaticResource SubBrush}"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Background="#FFF7E6" CornerRadius="6" Padding="10" Margin="0,12,0,0">
+                <TextBlock TextWrapping="Wrap" Foreground="#8A5A00" FontSize="12" LineHeight="18"
+                           Text="风控提示：开启代聊后请留意日志里的 8610 / checkCode=2 —— 那是发消息被风控了，不影响防撤回等功能，也不会封号；建议关闭代聊、养号一天再开。AI 回复内容由模型生成，请自行判断是否合适发出去。"/>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

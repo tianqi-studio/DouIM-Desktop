@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>DouIM.Tests</RootNamespace>
+    <AssemblyName>DouIM.Tests</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DouIM.Core\DouIM.Core.csproj" />
+  </ItemGroup>
+
+</Project>

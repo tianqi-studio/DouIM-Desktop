@@ -1,0 +1,75 @@
+<UserControl x:Class="DouIM.App.Views.PacketView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="20,16,20,24" MaxWidth="920" HorizontalAlignment="Left">
+            <TextBlock Text="发数据包" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/>
+            <TextBlock Foreground="{StaticResource SubBrush}" TextWrapping="Wrap" Margin="0,6,0,0" LineHeight="19"
+                       Text="照搬原版 Cards.PRESETS 的 43 种预置卡片（msg_type + aweType + content JSON 模板），可改参数、可手写任意 JSON；支持引用回复与原生媒体上传（见「会话」页的图片按钮）。"/>
+
+            <Border Background="White" CornerRadius="10" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Padding="16" Margin="0,14,0,0">
+                <StackPanel>
+                    <TextBlock Text="目标会话" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                    <ComboBox x:Name="CmbConv" Height="32"/>
+
+                    <TextBlock Text="预设类型（最后一项为手写 JSON 模式）" FontWeight="SemiBold" Margin="0,12,0,4"/>
+                    <ComboBox x:Name="CmbPreset" Height="32" SelectionChanged="OnPresetChanged"/>
+
+                    <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                            <TextBlock x:Name="TxtHint1" Text="参数1" FontSize="12" Foreground="{StaticResource SubBrush}" TextWrapping="Wrap"/>
+                            <TextBox x:Name="TxtA1" Style="{StaticResource InputBox}" Margin="0,4,0,0"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock x:Name="TxtHint2" Text="参数2" FontSize="12" Foreground="{StaticResource SubBrush}" TextWrapping="Wrap"/>
+                            <TextBox x:Name="TxtA2" Style="{StaticResource InputBox}" Margin="0,4,0,0"/>
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock x:Name="TxtNote" FontSize="12" Foreground="{StaticResource SubBrush}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+
+                    <TextBlock Text="消息内容（文本卡填文字；手写模式填完整 JSON）" FontWeight="SemiBold" Margin="0,12,0,4"/>
+                    <TextBox x:Name="TxtMsg" Style="{StaticResource InputBox}" AcceptsReturn="True" TextWrapping="Wrap"
+                             Height="104" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
+                             FontFamily="Consolas, Microsoft YaHei UI"/>
+
+                    <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="130"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                            <TextBlock Text="引用消息 serverMsgId（可选）" FontSize="12" Foreground="{StaticResource SubBrush}"/>
+                            <TextBox x:Name="TxtRefId" Style="{StaticResource InputBox}" Margin="0,4,0,0"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                            <TextBlock Text="引用摘要（可选，进 hint）" FontSize="12" Foreground="{StaticResource SubBrush}"/>
+                            <TextBox x:Name="TxtRefText" Style="{StaticResource InputBox}" Margin="0,4,0,0"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="msg_type（手写模式）" FontSize="12" Foreground="{StaticResource SubBrush}"/>
+                            <TextBox x:Name="TxtMsgType" Style="{StaticResource InputBox}" Margin="0,4,0,0" Text="7"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                        <Button Content="生成预览" Click="OnPreview" Style="{StaticResource GhostButton}"/>
+                        <Button Content="套用示例" Click="OnFillExample" Style="{StaticResource GhostButton}" Margin="8,0,0,0"/>
+                        <Button Content="发送（带引用 / 带 @ 由内容决定）" Click="OnSend" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0"/>
+                    </StackPanel>
+
+                    <TextBlock Text="发送内容预览" FontWeight="SemiBold" Margin="0,14,0,4"/>
+                    <TextBox x:Name="TxtPreview" IsReadOnly="True" FontFamily="Consolas, Microsoft YaHei UI" FontSize="12"
+                             Height="150" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
+                             Background="#F7F8FA" BorderBrush="{StaticResource BorderBrush}" Padding="8"/>
+
+                    <TextBlock x:Name="TxtResult" TextWrapping="Wrap" Margin="0,10,0,0" Foreground="{StaticResource SubBrush}"/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

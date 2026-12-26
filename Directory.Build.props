@@ -1,0 +1,13 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Deterministic>true</Deterministic>
+    <NoWarn>$(NoWarn);CA1416;CS1998;NETSDK1138;CS0649;CS0169</NoWarn>
+    <Version>1.0.0</Version>
+    <Product>DouIM Desktop</Product>
+    <Company>DouIM Desktop (third-party, MIT-based port of xqe-bkflda/douim)</Company>
+    <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
+  </PropertyGroup>
+</Project>

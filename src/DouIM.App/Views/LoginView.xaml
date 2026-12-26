@@ -1,0 +1,56 @@
+<UserControl x:Class="DouIM.App.Views.LoginView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+             Loaded="OnLoaded">
+    <Grid Margin="20">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="380"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- 左：WebView2 扫码登录 -->
+        <Border Grid.Column="0" Background="White" CornerRadius="10" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Margin="0,0,16,0">
+            <DockPanel>
+                <Border DockPanel.Dock="Top" Padding="12,10" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
+                    <DockPanel>
+                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                            <Button Content="打开抖音首页" Click="OnOpenHome" Style="{StaticResource GhostButton}"/>
+                            <Button Content="刷新页面" Click="OnReload" Style="{StaticResource GhostButton}" Margin="8,0,0,0"/>
+                            <Button x:Name="BtnGrab" Content="读取 Cookie 并登录" Click="OnGrabLogin" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0"/>
+                        </StackPanel>
+                        <TextBlock x:Name="TxtStatus" Text="正在准备 WebView2…" Foreground="{StaticResource SubBrush}" VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                </Border>
+                <wv2:WebView2 x:Name="Web"/>
+            </DockPanel>
+        </Border>
+
+        <!-- 右：说明 + 粘贴 Cookie 兜底 -->
+        <Border Grid.Column="1" Background="White" CornerRadius="10" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Padding="18">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <TextBlock Text="登录抖音账号" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{StaticResource SubBrush}" Margin="0,10,0,0" LineHeight="20"
+                               Text="方式一（推荐）：在左边网页里用抖音 App 扫码登录，页面加载出抖音首页后点「读取 Cookie 并登录」。程序会通过 WebView2 的 CookieManager 读取含 HttpOnly 的 sessionid，并在页面里自动抓取 im token 与 uid。"/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{StaticResource SubBrush}" Margin="0,8,0,0" LineHeight="20"
+                               Text="方式二（兜底）：从浏览器开发者工具复制 www.douyin.com 的整串 Cookie（至少包含 sessionid），粘贴到下面。cookie 只保存在本机 %APPDATA%\DouIMDesktop\config.json，不会写入日志、不会上传。"/>
+
+                    <TextBlock Text="粘贴 Cookie" FontWeight="SemiBold" Margin="0,18,0,6"/>
+                    <TextBox x:Name="TxtCookie" Style="{StaticResource InputBox}" AcceptsReturn="True" TextWrapping="Wrap" Height="130"
+                             VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
+                             ToolTip="形如：ttwid=...; sessionid=...; passport_csrf_token=..." />
+                    <TextBlock Text="uid（可选；Cookie 拿不到资料时手动填）" FontWeight="SemiBold" Margin="0,12,0,6"/>
+                    <TextBox x:Name="TxtUid" Style="{StaticResource InputBox}" />
+                    <Button Content="用粘贴的 Cookie 登录" Click="OnPasteLogin" Style="{StaticResource PrimaryButton}" Margin="0,14,0,0" HorizontalAlignment="Left"/>
+                    <TextBlock x:Name="TxtPasteStatus" TextWrapping="Wrap" Foreground="{StaticResource SubBrush}" Margin="0,10,0,0"/>
+
+                    <Border Background="#FFF7E6" CornerRadius="6" Padding="10" Margin="0,18,0,0">
+                        <TextBlock TextWrapping="Wrap" Foreground="#8A5A00" FontSize="12" LineHeight="18"
+                                   Text="提示：本工具是第三方协议客户端，仅供学习研究。频繁轮询、AI 代聊或批量操作可能触发抖音风控（发消息返回 8610）；请勿用于骚扰或未经同意的对象。"/>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+    </Grid>
+</UserControl>
