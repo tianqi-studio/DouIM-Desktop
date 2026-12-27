@@ -77,6 +77,166 @@ internal static class Program
         TestRecallNoise();
         Console.WriteLine("== 12. 发送失败 / 8610 风控识别 ==");
         TestSendResultRisk();
+        Console.WriteLine("== 13. 外部 AI 思考强度 ==");
+        TestAiThink();
+        Console.WriteLine("== 14. 思考参数不兼容自动降级 ==");
+        TestAiThinkFallbackAsync().GetAwaiter().GetResult();
+    }
+
+    // ------------------------------------------------------------ 13
+
+    private static ApiClient.Req ThinkReq(string wire, string think) => new()
+    {
+        Base = "https://api.example/v1",
+        Key = "k",
+        Model = "m",
+        Wire = wire,
+        System = "sys",
+        User = "hi",
+        Think = think,
+    };
+
+    private static void TestAiThink()
+    {
+        Eq("NormalizeThink：LOW → low", ApiClient.NormalizeThink("LOW"), "low");
+        Eq("NormalizeThink：未知值 → off", ApiClient.NormalizeThink("bogus"), "off");
+        Eq("NormalizeThink：空串保留为空（基线）", ApiClient.NormalizeThink(""), "");
+        Eq("NormalizeThink：null → off", ApiClient.NormalizeThink(null), "off");
+
+        // openai-chat → reasoning_effort：off→none / low→low / high→high / max→xhigh；基线不带字段
+        using (var d = JsonDocument.Parse(ApiClient.ChatBody(ThinkReq("openai-chat", "off"))))
+            Eq("chat off → reasoning_effort=none", d.RootElement.GetProperty("reasoning_effort").GetString(), "none");
+        using (var d = JsonDocument.Parse(ApiClient.ChatBody(ThinkReq("openai-chat", "low"))))
+            Eq("chat low → reasoning_effort=low", d.RootElement.GetProperty("reasoning_effort").GetString(), "low");
+        using (var d = JsonDocument.Parse(ApiClient.ChatBody(ThinkReq("openai-chat", "high"))))
+            Eq("chat high → reasoning_effort=high", d.RootElement.GetProperty("reasoning_effort").GetString(), "high");
+        using (var d = JsonDocument.Parse(ApiClient.ChatBody(ThinkReq("openai-chat", "max"))))
+            Eq("chat max → reasoning_effort=xhigh", d.RootElement.GetProperty("reasoning_effort").GetString(), "xhigh");
+        using (var d = JsonDocument.Parse(ApiClient.ChatBody(ThinkReq("openai-chat", ""))))
+            Check("chat 基线（空 Think）不带 reasoning_effort", !d.RootElement.TryGetProperty("reasoning_effort", out _));
+
+        // openai-responses → reasoning.effort：off→none / low/high/max 同名
+        using (var d = JsonDocument.Parse(ApiClient.ResponsesBody(ThinkReq("openai-responses", "off"))))
+            Eq("responses off → reasoning.effort=none", d.RootElement.GetProperty("reasoning").GetProperty("effort").GetString(), "none");
+        using (var d = JsonDocument.Parse(ApiClient.ResponsesBody(ThinkReq("openai-responses", "low"))))
+            Eq("responses low", d.RootElement.GetProperty("reasoning").GetProperty("effort").GetString(), "low");
+        using (var d = JsonDocument.Parse(ApiClient.ResponsesBody(ThinkReq("openai-responses", "high"))))
+            Eq("responses high", d.RootElement.GetProperty("reasoning").GetProperty("effort").GetString(), "high");
+        using (var d = JsonDocument.Parse(ApiClient.ResponsesBody(ThinkReq("openai-responses", "max"))))
+            Eq("responses max", d.RootElement.GetProperty("reasoning").GetProperty("effort").GetString(), "max");
+        using (var d = JsonDocument.Parse(ApiClient.ResponsesBody(ThinkReq("openai-responses", ""))))
+            Check("responses 基线不带 reasoning", !d.RootElement.TryGetProperty("reasoning", out _));
+
+        // anthropic-messages → off: thinking.type=disabled；low/high/max: output_config.effort + max_tokens 上调
+        using (var d = JsonDocument.Parse(ApiClient.AnthropicBody(ThinkReq("anthropic-messages", "off"))))
+        {
+            Eq("anthropic off → thinking.type=disabled", d.RootElement.GetProperty("thinking").GetProperty("type").GetString(), "disabled");
+            Check("anthropic off 不带 output_config", !d.RootElement.TryGetProperty("output_config", out _));
+            Eq("anthropic off → max_tokens 4096", d.RootElement.GetProperty("max_tokens").GetInt32(), 4096);
+        }
+        using (var d = JsonDocument.Parse(ApiClient.AnthropicBody(ThinkReq("anthropic-messages", "low"))))
+        {
+            Eq("anthropic low → output_config.effort=low", d.RootElement.GetProperty("output_config").GetProperty("effort").GetString(), "low");
+            Eq("anthropic low → max_tokens 4096", d.RootElement.GetProperty("max_tokens").GetInt32(), 4096);
+            Check("anthropic low 不带 thinking", !d.RootElement.TryGetProperty("thinking", out _));
+        }
+        using (var d = JsonDocument.Parse(ApiClient.AnthropicBody(ThinkReq("anthropic-messages", "high"))))
+        {
+            Eq("anthropic high → output_config.effort=high", d.RootElement.GetProperty("output_config").GetProperty("effort").GetString(), "high");
+            Eq("anthropic high → max_tokens 8192", d.RootElement.GetProperty("max_tokens").GetInt32(), 8192);
+        }
+        using (var d = JsonDocument.Parse(ApiClient.AnthropicBody(ThinkReq("anthropic-messages", "max"))))
+        {
+            Eq("anthropic max → output_config.effort=max", d.RootElement.GetProperty("output_config").GetProperty("effort").GetString(), "max");
+            Eq("anthropic max → max_tokens 16384", d.RootElement.GetProperty("max_tokens").GetInt32(), 16384);
+        }
+        using (var d = JsonDocument.Parse(ApiClient.AnthropicBody(ThinkReq("anthropic-messages", ""))))
+        {
+            Check("anthropic 基线不带 thinking/output_config",
+                !d.RootElement.TryGetProperty("thinking", out _) && !d.RootElement.TryGetProperty("output_config", out _));
+            Eq("anthropic 基线 → max_tokens 4096", d.RootElement.GetProperty("max_tokens").GetInt32(), 4096);
+        }
+
+        // 默认配置值 & 持久化形状
+        Eq("AppConfig.AiThink 默认 off", new AppConfig().AiThink, "off");
+    }
+
+    // ------------------------------------------------------------ 14
+
+    private static async Task TestAiThinkFallbackAsync()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var bodies = new List<string>();
+        var server = Task.Run(async () =>
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                using var client = await listener.AcceptTcpClientAsync().ConfigureAwait(false);
+                using var ns = client.GetStream();
+                var ms = new MemoryStream();
+                var buf = new byte[4096];
+                int headerEnd = -1, contentLen = 0;
+                while (true)
+                {
+                    int n = await ns.ReadAsync(buf, 0, buf.Length).ConfigureAwait(false);
+                    if (n <= 0) break;
+                    ms.Write(buf, 0, n);
+                    if (headerEnd < 0)
+                    {
+                        var headText = Encoding.ASCII.GetString(ms.ToArray());
+                        int idx = headText.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+                        if (idx >= 0)
+                        {
+                            headerEnd = idx + 4;
+                            var m = System.Text.RegularExpressions.Regex.Match(headText[..idx], @"Content-Length:\s*(\d+)",
+                                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                            contentLen = m.Success ? int.Parse(m.Groups[1].Value) : 0;
+                        }
+                    }
+                    if (headerEnd >= 0 && ms.Length >= headerEnd + contentLen) break;
+                }
+                var arr = ms.ToArray();
+                var body = headerEnd >= 0 ? Encoding.UTF8.GetString(arr, headerEnd, Math.Max(0, arr.Length - headerEnd)) : "";
+                lock (bodies) bodies.Add(body);
+                bool reject = i == 0;
+                var json = reject
+                    ? "{\"error\":{\"message\":\"Unsupported parameter: reasoning_effort\",\"type\":\"invalid_request_error\"}}"
+                    : "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"ok\"}}]}";
+                var payload = Encoding.UTF8.GetBytes(json);
+                var head = "HTTP/1.1 " + (reject ? "400 Bad Request" : "200 OK")
+                           + "\r\nContent-Type: application/json\r\nContent-Length: " + payload.Length
+                           + "\r\nConnection: close\r\n\r\n";
+                await ns.WriteAsync(Encoding.ASCII.GetBytes(head)).ConfigureAwait(false);
+                await ns.WriteAsync(payload).ConfigureAwait(false);
+                await ns.FlushAsync().ConfigureAwait(false);
+            }
+        });
+        try
+        {
+            var req = new ApiClient.Req
+            {
+                Base = "http://127.0.0.1:" + port, Key = "k", Model = "think-fallback-test-model",
+                Wire = "openai-chat", System = "s", User = "u", Think = "high", TimeoutMs = 15000,
+            };
+            var r1 = await ApiClient.ChatAsync(req).ConfigureAwait(false);
+            Check("思考参数被 400 拒绝 → 自动去参重试成功", r1.Ok && r1.Text == "ok", r1.Error);
+            var r2 = await ApiClient.ChatAsync(req).ConfigureAwait(false);
+            Check("再次调用命中降级缓存直接成功", r2.Ok && r2.Text == "ok", r2.Error);
+            try { await server.WaitAsync(TimeSpan.FromSeconds(8)).ConfigureAwait(false); } catch (TimeoutException) { }
+            Eq("共发 3 次请求（400 → 200 → 200）", bodies.Count, 3);
+            if (bodies.Count >= 3)
+            {
+                Check("首次请求带 reasoning_effort=high", bodies[0].Contains("\"reasoning_effort\":\"high\""), bodies[0]);
+                Check("重试请求不带思考参数", !bodies[1].Contains("reasoning_effort"), bodies[1]);
+                Check("后续请求不再带思考参数（已记住不支持）", !bodies[2].Contains("reasoning_effort"), bodies[2]);
+            }
+        }
+        finally
+        {
+            try { listener.Stop(); } catch { }
+        }
     }
 
     // ------------------------------------------------------------ 12

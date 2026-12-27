@@ -22,6 +22,28 @@ public static class ApiClient
         public string System { get; set; } = "";
         public string User { get; set; } = "";
         public int TimeoutMs { get; set; } = 120000;
+        /// <summary>
+        /// 思考强度：off / low / high / max；空串 = 不附带任何思考参数（仅用于兼容兜底重试，业务调用不要传空）。
+        /// </summary>
+        public string Think { get; set; } = "off";
+    }
+
+    /// <summary>已确认「该 wire + 接口 + 模型 + 强度」不支持思考参数：后续请求直接按原样发，避免每次都先吃一个 400。</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> ThinkUnsupported = new(StringComparer.Ordinal);
+
+    /// <summary>规范化思考强度：off / low / high / max；空串保留为空（= 不附带参数，仅内部兜底用）；null / 未知值按 off 处理。</summary>
+    public static string NormalizeThink(string raw)
+    {
+        if (raw == null) return "off";
+        var s = raw.Trim().ToLowerInvariant();
+        return s switch
+        {
+            "" => "",
+            "low" => "low",
+            "high" => "high",
+            "max" => "max",
+            _ => "off",
+        };
     }
 
     public sealed class Res
@@ -46,35 +68,29 @@ public static class ApiClient
             if (baseUrl.Length == 0) { res.Error = "没填接口地址"; return res; }
             if (string.IsNullOrWhiteSpace(r.Model)) { res.Error = "没填模型名"; return res; }
 
-            string url, body;
-            var headers = new Dictionary<string, string>
+            // 思考强度：按 wire 映射成各家的思考参数；该模型此前拒绝过的直接不附带
+            var think = NormalizeThink(r.Think);
+            var thinkTag = wire + "|" + baseUrl + "|" + (r.Model ?? "") + "|" + think;
+            bool attachThink = think.Length > 0 && !ThinkUnsupported.ContainsKey(thinkTag);
+
+            var (url0, body0, headers) = BuildRequest(wire, baseUrl, WithThink(r, attachThink ? think : ""));
+            var (code, text) = await Net.PostJsonAsync(url0, body0, headers, Math.Max(15, r.TimeoutMs / 1000), ct).ConfigureAwait(false);
+            if (attachThink && (code == 400 || code == 422))
             {
-                ["Accept"] = "application/json",
-            };
-            if (wire == "anthropic-messages")
-            {
-                url = baseUrl + "/messages";
-                body = AnthropicBody(r);
-                if (!string.IsNullOrWhiteSpace(r.Key))
+                /*
+                 * 兼容兜底：不少 OpenAI 兼容服务 / 老模型不认识 reasoning_effort / reasoning / output_config / thinking，
+                 * 会直接回 400。去掉思考参数按原样重试一次；成功了就记住「该模型不支持这个强度」，后续请求不再附带。
+                 */
+                var (url2, body2, headers2) = BuildRequest(wire, baseUrl, WithThink(r, ""));
+                var (code2, text2) = await Net.PostJsonAsync(url2, body2, headers2, Math.Max(15, r.TimeoutMs / 1000), ct).ConfigureAwait(false);
+                if (code2 >= 200 && code2 < 300)
                 {
-                    headers["x-api-key"] = r.Key.Trim();
-                    headers["anthropic-version"] = "2023-06-01";
+                    ThinkUnsupported[thinkTag] = 1;
+                    LogStore.Add("AI", "接口拒绝了思考强度参数（" + think + "，HTTP " + code + "），已自动去掉参数重试成功；同一模型后续不再附带（当前模型可能不支持该选项）");
+                    code = code2;
+                    text = text2;
                 }
             }
-            else if (wire == "openai-responses")
-            {
-                url = baseUrl + "/responses";
-                body = ResponsesBody(r);
-                if (!string.IsNullOrWhiteSpace(r.Key)) headers["Authorization"] = "Bearer " + r.Key.Trim();
-            }
-            else
-            {
-                url = baseUrl + "/chat/completions";
-                body = ChatBody(r);
-                if (!string.IsNullOrWhiteSpace(r.Key)) headers["Authorization"] = "Bearer " + r.Key.Trim();
-            }
-
-            var (code, text) = await Net.PostJsonAsync(url, body, headers, Math.Max(15, r.TimeoutMs / 1000), ct).ConfigureAwait(false);
             res.Http = code;
             if (code < 200 || code >= 300)
             {
@@ -281,6 +297,48 @@ public static class ApiClient
 
     // ------------------------------------------------------------ 三条 wire 的请求体
 
+    private static (string Url, string Body, Dictionary<string, string> Headers) BuildRequest(string wire, string baseUrl, Req r)
+    {
+        var headers = new Dictionary<string, string>
+        {
+            ["Accept"] = "application/json",
+        };
+        if (wire == "anthropic-messages")
+        {
+            var url = baseUrl + "/messages";
+            var body = AnthropicBody(r);
+            if (!string.IsNullOrWhiteSpace(r.Key))
+            {
+                headers["x-api-key"] = r.Key.Trim();
+                headers["anthropic-version"] = "2023-06-01";
+            }
+            return (url, body, headers);
+        }
+        if (wire == "openai-responses")
+        {
+            var url = baseUrl + "/responses";
+            var body = ResponsesBody(r);
+            if (!string.IsNullOrWhiteSpace(r.Key)) headers["Authorization"] = "Bearer " + r.Key.Trim();
+            return (url, body, headers);
+        }
+        var u = baseUrl + "/chat/completions";
+        var b = ChatBody(r);
+        if (!string.IsNullOrWhiteSpace(r.Key)) headers["Authorization"] = "Bearer " + r.Key.Trim();
+        return (u, b, headers);
+    }
+
+    private static Req WithThink(Req r, string think) => new()
+    {
+        Base = r.Base,
+        Key = r.Key,
+        Model = r.Model,
+        Wire = r.Wire,
+        System = r.System,
+        User = r.User,
+        TimeoutMs = r.TimeoutMs,
+        Think = think,
+    };
+
     public static string ChatBody(Req r)
     {
         var messages = new List<object>();
@@ -292,18 +350,44 @@ public static class ApiClient
             ["messages"] = messages,
             ["stream"] = false,
         };
+        // 思考强度 → OpenAI Chat Completions 的 reasoning_effort：
+        // off→none；low→low；high→high；max→xhigh（Chat Completions 没有 max，官方文档建议高一级用 xhigh）
+        var think = NormalizeThink(r.Think);
+        if (think.Length > 0)
+        {
+            obj["reasoning_effort"] = think switch
+            {
+                "low" => "low",
+                "high" => "high",
+                "max" => "xhigh",
+                _ => "none",
+            };
+        }
         return JsonSerializer.Serialize(obj);
     }
 
     public static string AnthropicBody(Req r)
     {
+        var think = NormalizeThink(r.Think);
+        // 高 effort 会把 max_tokens 大量花在思考上：给思考 + 回答留足空间（off/low 保持原 4096）
+        int maxTokens = think == "max" ? 16384 : think == "high" ? 8192 : 4096;
         var obj = new Dictionary<string, object>
         {
             ["model"] = r.Model,
-            ["max_tokens"] = 4096,
+            ["max_tokens"] = maxTokens,
             ["messages"] = new List<object> { new Dictionary<string, object> { ["role"] = "user", ["content"] = r.User ?? "" } },
         };
         if (!string.IsNullOrEmpty(r.System)) obj["system"] = r.System;
+        if (think == "off")
+        {
+            // 显式关闭思考；部分始终开启自适应思考的模型会 400，由 ChatAsync 去参数重试兜底
+            obj["thinking"] = new Dictionary<string, object> { ["type"] = "disabled" };
+        }
+        else if (think.Length > 0)
+        {
+            // low / high / max 直接对应 output_config.effort（Anthropic 官方推荐的思考深度控制）
+            obj["output_config"] = new Dictionary<string, object> { ["effort"] = think };
+        }
         return JsonSerializer.Serialize(obj);
     }
 
@@ -328,6 +412,21 @@ public static class ApiClient
             ["input"] = input,
             ["stream"] = false,
         };
+        // 思考强度 → Responses API 的 reasoning.effort：off→none；low/high/max 同名直传
+        var think = NormalizeThink(r.Think);
+        if (think.Length > 0)
+        {
+            obj["reasoning"] = new Dictionary<string, object>
+            {
+                ["effort"] = think switch
+                {
+                    "low" => "low",
+                    "high" => "high",
+                    "max" => "max",
+                    _ => "none",
+                },
+            };
+        }
         return JsonSerializer.Serialize(obj);
     }
 

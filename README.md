@@ -47,7 +47,7 @@ Windows 桌面版「抖音私信第三方客户端」——按 [xqe-bkflda/douim
 # 构建（0 error / 0 warning）
 dotnet build DouIM.Desktop.sln -c Release
 
-# 离线单元测试（258 项断言：Pb、信封、ImgDec、UidEra、Cards、MsgCard、ApiClient、Archive、Config、LocalApi、ConvEnricher、撤回空条、8610 风控、防撤回真实性）
+# 离线单元测试（291 项断言：Pb、信封、ImgDec、UidEra、Cards、MsgCard、ApiClient、Archive、Config、LocalApi、ConvEnricher、撤回空条、8610 风控、防撤回真实性、AI 思考强度）
 dotnet run --project src/DouIM.Tests -c Release
 
 # 发布自包含单文件 exe（输出 publish\DouIM.Desktop.exe）
@@ -89,7 +89,7 @@ webview2/                    WebView2 用户数据目录
 | 防撤回 | 每条消息第一次读到即落盘原文（`orig.jsonl`）；撤回空壳用原文顶回；重启后仍在（`Archive.LoadMessages` 会重新 ApplyKeep）；手动撤回自己的消息（702） |
 | 悄悄看 | 选中/最后一条消息的原始 JSON 与解析：已撤回原文、卡片解析、**位置卡片 lat/lng**、问答/仅看一次字段提示、**以图换图原图**（skey + origin→large→thumb 解密链，AES-256-GCM）；全屏看图（缩放） |
 | 资料查询 | 资料卡：加好友时间（会话 create_time）、注册时间（服务端 register_time 优先，否则 uid 推算：19 位 `uid>>32` 精确到秒 / 号段 ±3 年 / short_id 上界）、群创建时间与群主（2006 field 50）、IP 归属地（App profile/other → Web 兜底 → 12h 缓存）、抖音号、头像、未读数（2030）、群成员与在线状态（605） |
-| AI 代聊 | 三种后端：抖音 AI 反代（so.douyin.com SSE 两阶段、免登录）/ 任意 OpenAI 兼容 API（openai-chat、anthropic-messages、openai-responses）/ 本机 DSH（走 LocalApi）；智能限速（全局 400ms 闸门 + busy 700ms / idle 2500ms）、`[fd]` 分段、蓝字回复、自动引用、白名单/黑名单/管理员/隐藏会话；指令 `/id` `/发包` `/blackadd` `/rmblack` `/取信息 [n]` |
+| AI 代聊 | 三种后端：抖音 AI 反代（so.douyin.com SSE 两阶段、免登录）/ 任意 OpenAI 兼容 API（openai-chat、anthropic-messages、openai-responses；支持设置**思考强度 off / low / high / max**，按 wire 映射 reasoning_effort / reasoning.effort / output_config.effort，模型不支持时自动去参重试）/ 本机 DSH（走 LocalApi）；智能限速（全局 400ms 闸门 + busy 700ms / idle 2500ms）、`[fd]` 分段、蓝字回复、自动引用、白名单/黑名单/管理员/隐藏会话；指令 `/id` `/发包` `/blackadd` `/rmblack` `/取信息 [n]` |
 | 发数据包 | 43 种预置卡片（照搬 Cards.PRESETS：文本/蓝字艾特/网页卡/用户名片/直播/音乐/评论/视频/图集/图片/故事/POI/榜单/话题/优惠券/商品/橱窗/小程序/OneCard/群邀请/短剧/合集/收藏夹/贴纸/表情资源/密友/长视频/合并转发/第三方网页/平台卡/企业卡/动态容器/文件/位置/红包/表情）+ 手写 JSON 模式；引用回复；msg_type 自动推断 |
 | 其他 | 图片 AES-256-GCM 解密（IV=前 12 字节，skey 非 hex 原样返回，HEIC/WebP 识别）、多轮询合一（全局流单消费者）、日志页、设置页、托盘图标 + 新消息气泡通知（可静音）、LocalApi 127.0.0.1:8791 |
 

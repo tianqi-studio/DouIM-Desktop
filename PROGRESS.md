@@ -9,7 +9,7 @@
 | 解决方案与构建 | ✅ 完成 | `dotnet build DouIM.Desktop.sln -c Release`：**0 error / 0 warning**（Debug 同样通过） |
 | DouIM.Core | ✅ 完成 | 协议 / 凭据 / 媒体 / 资料 / 卡片 / 存档 / AI / LocalApi，约 7800 行 |
 | DouIM.App | ✅ 完成（编译 + 无窗口实例化冒烟通过） | WPF，约 3700 行；**未做真实点击式 GUI 验收**，见 KNOWN_ISSUES |
-| DouIM.Tests | ✅ 258 项离线断言全部通过 | `dotnet run --project src/DouIM.Tests -c Release` |
+| DouIM.Tests | ✅ 291 项离线断言全部通过 | `dotnet run --project src/DouIM.Tests -c Release` |
 | 文档 | ✅ 完成 | README / PROTOCOL / PORTING / PROGRESS / KNOWN_ISSUES / DECISIONS |
 | 发布 | ✅ 完成 | `publish/DouIM.Desktop.exe`（win-x64 自包含单文件，约 147 MB） |
 | 真机联通（真实 cookie） | ⚠️ 未执行 | 需要你的抖音账号 Cookie；我没有代替你登录 |
@@ -68,7 +68,7 @@
 
 ```
 dotnet run --project src/DouIM.Tests -c Release
-==== 结果: 258 通过, 0 失败 ====
+==== 结果: 291 通过, 0 失败 ====
 ```
 
 - Pb：vint 0 省略、vintForce 0 保留、空串省略、map entry、子消息、>7bit varint
@@ -81,6 +81,7 @@ dotnet run --project src/DouIM.Tests -c Release
 - Archive / ConfigStore：防撤回覆盖、JSONL 去重、ghost 会话、持久化往返、名单
 - LocalApi：真实 TCP 回环（随机空闲端口）跑通 20+ 路由与鉴权
 - 防撤回真实性：`Msg.HasKeptOriginal`（有原文 vs 离线空壳的区分）、`ConvItem.BuildPreview` 撤回预览中文化
+- 外部 AI 思考强度：三条 wire 的 off/low/high/max 请求体映射（含 Anthropic max_tokens 上调与基线无参数）、NormalizeThink、本地假 HTTP 服务验证「400 去参重试 → 记住不支持 → 后续直发」
 - 8610 风控：`SendResult.IsRiskControlled` / `ExtractStatusCode`（CheckMessage 内 JSON、Raw、嵌套转义三种来源；普通 checkCode=2 与成功回包不误判）
 - 撤回空条：`Msg.Recalled` 识别「content 被清空但 RawKeep 有原文」、`MsgCard.IsBlankBubble` 隐藏空白通知条（空/{}／[]／空白）、正常消息与含原文的撤回消息不误伤
 - 私聊昵称/头像：`Conv.IsPlaceholderName`（空/纯数字/uid N）、`DisplayName` 回退持久化昵称表、`CleanName` 去 `[单聊]` 前缀、`ProfileApi.ParsePeerJson`（user 节点 + avatar_larger）、`ConvEnricher.Needs` 判定 + 存档会话不补

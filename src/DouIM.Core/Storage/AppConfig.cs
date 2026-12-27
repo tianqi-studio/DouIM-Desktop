@@ -39,6 +39,12 @@ public sealed class AppConfig
     public string AiModel { get; set; } = "";
     /// <summary>openai-chat / anthropic-messages / openai-responses</summary>
     public string AiWire { get; set; } = "openai-chat";
+    /// <summary>
+    /// 外部 AI 思考强度：off / low / high / max（仅外部 API 三种 wire 生效；抖音反代与本机 DSH 不适用）。
+    /// 映射：openai-chat → reasoning_effort；openai-responses → reasoning.effort；
+    /// anthropic-messages → output_config.effort（off 为 thinking.type=disabled）。接口不支持时自动去参数重试。
+    /// </summary>
+    public string AiThink { get; set; } = "off";
     /// <summary>人设提示词（用户可改）；协议段由引擎自动拼接，见 Prompts.cs</summary>
     public string AiPersona { get; set; } = "";
     public bool FdSplit { get; set; } = false;

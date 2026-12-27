@@ -332,6 +332,7 @@ public sealed class AutoReply
             System = system,
             User = userPrompt,
             TimeoutMs = 120000,
+            Think = cfg.AiThink,
         };
         var res = await ApiClient.ChatAsync(req, ct).ConfigureAwait(false);
         if (!res.Ok)

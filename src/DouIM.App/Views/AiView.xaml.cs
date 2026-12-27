@@ -33,6 +33,7 @@ public partial class AiView : UserControl
         if (c.AiWire == "anthropic-messages") wireIdx = 1;
         else if (c.AiWire == "openai-responses") wireIdx = 2;
         CmbWire.SelectedIndex = wireIdx;
+        CmbThink.SelectedIndex = c.AiThink switch { "low" => 1, "high" => 2, "max" => 3, _ => 0 };
         TxtBase.Text = c.AiBase;
         TxtKey.Text = c.AiKey;
         TxtModel.Text = c.AiModel;
@@ -56,10 +57,46 @@ public partial class AiView : UserControl
 
     private string BackendKey => BackendIndex == 1 ? "openai" : BackendIndex == 2 ? "dsh" : "douyin";
 
+    private string WireKey => (CmbWire.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "openai-chat";
+
+    /// <summary>思考强度：off / low / high / max（下拉索引 0~3）。</summary>
+    private string ThinkKey => CmbThink.SelectedIndex switch
+    {
+        1 => "low",
+        2 => "high",
+        3 => "max",
+        _ => "off",
+    };
+
     private void OnBackendChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_loading) return;
         UpdatePanels();
+    }
+
+    private void OnWireChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (TxtThinkHint == null) return;
+        UpdateThinkHint();
+    }
+
+    private void UpdateThinkHint()
+    {
+        if (TxtThinkHint == null || CmbWire == null) return;
+        string map;
+        switch (WireKey)
+        {
+            case "anthropic-messages":
+                map = "anthropic-messages → output_config.effort：low→low · high→high · max→max（max_tokens 相应上调到 8192 / 16384）；off→thinking:{type:\"disabled\"}";
+                break;
+            case "openai-responses":
+                map = "openai-responses → reasoning.effort：off→none · low→low · high→high · max→max";
+                break;
+            default:
+                map = "openai-chat → reasoning_effort：off→none · low→low · high→high · max→xhigh（Chat Completions 没有 max，用 xhigh）";
+                break;
+        }
+        TxtThinkHint.Text = map + "。模型不支持该参数时会自动去掉参数重试一次（按模型默认）；仅外部 API 生效，抖音反代 / 本机 DSH 不使用。";
     }
 
     private void UpdatePanels()
@@ -69,6 +106,7 @@ public partial class AiView : UserControl
         PnlDouyin.Visibility = i == 0 ? Visibility.Visible : Visibility.Collapsed;
         PnlOpenAi.Visibility = i == 1 ? Visibility.Visible : Visibility.Collapsed;
         PnlDsh.Visibility = i == 2 ? Visibility.Visible : Visibility.Collapsed;
+        UpdateThinkHint();
     }
 
     private void OnRefreshStatus(object sender, RoutedEventArgs e) => UpdateStatus();
@@ -77,7 +115,9 @@ public partial class AiView : UserControl
     {
         if (Engine == null || Store == null) return;
         var c = Store.Config;
-        var backend = c.AiBackend == "openai" ? "外部 API(" + c.AiWire + ")" : c.AiBackend == "dsh" ? "本机 DSH" : "抖音 AI 反代";
+        var backend = c.AiBackend == "openai"
+            ? "外部 API(" + c.AiWire + " · 思考 " + (string.IsNullOrEmpty(c.AiThink) ? "off" : c.AiThink) + ")"
+            : c.AiBackend == "dsh" ? "本机 DSH" : "抖音 AI 反代";
         var run = Engine.IsRunning ? "运行中" : (Engine.RiskPaused ? "已自动暂停（8610 风控，建议养号 24 小时后再手动开启）" : "未启动");
         TxtStatus.Text = "引擎：" + run + " · 后端：" + backend + " · 开关：" + (c.AiEnabled ? "开" : "关")
                          + " · 近 60 秒活跃：" + (Engine.IsHot ? "是（700ms 档）" : "否（2500ms 档）")
@@ -97,6 +137,7 @@ public partial class AiView : UserControl
         c.AiBackend = BackendKey;
         var wireItem = CmbWire.SelectedItem as ComboBoxItem;
         c.AiWire = wireItem?.Content?.ToString() ?? "openai-chat";
+        c.AiThink = ThinkKey;
         c.AiBase = (TxtBase.Text ?? "").Trim();
         c.AiKey = (TxtKey.Text ?? "").Trim();
         c.AiModel = (TxtModel.Text ?? "").Trim();
@@ -136,6 +177,7 @@ public partial class AiView : UserControl
             System = "你是一个测试助手。",
             User = "只回复两个字：可用",
             TimeoutMs = 30000,
+            Think = ThinkKey,
         };
         TxtApiTest.Text = "测试中…";
         var res = await ApiClient.ChatAsync(req);
